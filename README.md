@@ -1,8 +1,10 @@
 # scrcpy Companion for Windows
 
-Use your Android phone from your PC, even when part or all of the touch panel has stopped working. Check messages, use mobile apps beside desktop work and switch between mouse and keyboard input without picking up your phone. A computer-use assistant can interact with the visible mirror when it has your permission and supports desktop windows.
+If your Android screen still lights up but taps no longer register, use your Windows keyboard and mouse to get back to your apps. For everyday use, keep messages beside your work and reply without picking up your phone. With your permission, a desktop assistant that supports computer use can also operate the mirror.
 
-**[Download ZIP](https://github.com/OzakiKoyo/scrcpy-companion/releases/latest)** · **[简体中文](#简体中文)**
+**Choose a mode.** If you have already authorized USB debugging on this PC, start with **Mirror.cmd** after setup. Otherwise, try **OTG.cmd** for input only while looking at the phone screen.
+
+**[Download ZIP](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest)** · **[简体中文](#简体中文)**
 
 ## Setup
 
@@ -27,12 +29,16 @@ This project is a launcher, independent of Genymobile. It uses Windows PowerShel
 ---
 
 ## 简体中文
-不要把睡觉前把手机放在上铺的床上！不然你就得用这个工具了，记得买个有线鼠标，或者赶在手机坏透之前连上你的蓝牙鼠标吧！
-在电脑上查看并操作安卓手机，适用于触控部分失灵、完全失效，或希望电脑与手机协同工作的场景。不必拿起手机即可查看消息、使用手机应用。支持桌面窗口操作的 AI 助手也可以在获得你授权后，通过镜像窗口操作手机。
+
+安卓手机还能显示，但触控部分或完全失灵？用 Windows 电脑的键盘和鼠标操作手机。平时也可以把手机消息窗口和电脑上的工作窗口并排放，边工作边回复。经你授权，支持桌面操作的 AI 助手也能通过投屏窗口使用手机应用。
+
+**如何选模式**　已在这台电脑上授权 USB 调试，完成安装后用 **Mirror.cmd** 投屏。还没授权，可以先试 **OTG.cmd**，此时需要看着手机屏幕操作。
+
+> 不要把睡觉前把手机放在上铺的床上！不然你就得用这个工具了，记得买个有线鼠标，或者赶在手机坏透之前连上你的蓝牙鼠标吧！
 
 ### 安装与使用
 
-在 Windows x64 上 **[下载并解压](https://github.com/OzakiKoyo/scrcpy-companion/releases/latest)**，双击 Check.cmd。程序从 **[scrcpy 官方发布页](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)** 下载 5.0.1 版，校验 SHA-256 后解压到 %LOCALAPPDATA%\ScrcpyCompanion。使用 USB 数据线连接一部手机。投屏需要打开 USB 调试并授权当前电脑。若触控已失效且尚未授权，可先尝试 OTG.cmd 或实体 USB 鼠标操作手机屏幕。OTG 只提供输入，不显示镜像，也不会绕过安卓授权。
+在 Windows x64 上 **[下载并解压](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest)**，双击 Check.cmd。程序从 **[scrcpy 官方发布页](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)** 下载 5.0.1 版，校验 SHA-256 后解压到 %LOCALAPPDATA%\ScrcpyCompanion。使用 USB 数据线连接一部手机。投屏需要打开 USB 调试并授权当前电脑。若触控已失效且尚未授权，可先尝试 OTG.cmd 或实体 USB 鼠标操作手机屏幕。OTG 只提供输入，不显示镜像，也不会绕过安卓授权。
 
 | 双击运行 | 功能 |
 | --- | --- |
