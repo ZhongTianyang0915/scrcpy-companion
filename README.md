@@ -8,6 +8,8 @@ If your Android screen still lights up but taps no longer register, use your Win
 
 ## Setup
 
+Open **Start.cmd** for the dashboard. Choose **Check** on first use, then **Refresh**. The dashboard reads ADB status and looks for USB phone devices in Windows. A missing ADB connection alone cannot distinguish a charge-only cable from disabled debugging. Trust the computer on the phone itself. Refresh after changing cables or permissions. No USB serial numbers are shown.
+
 On Windows x64, extract the ZIP. Run Check.cmd to download **[official scrcpy 5.0.1](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)** and verify its SHA-256 before extraction. The runtime stays in %LOCALAPPDATA%\ScrcpyCompanion. Connect one Android phone via a USB data cable. Mirroring requires USB debugging and an authorized computer. If touch is broken and debugging is not authorized, try OTG.cmd or a hardware USB mouse to operate the visible phone screen first. OTG provides input only. It cannot mirror the screen or bypass Android authorization.
 
 | Double-click | Action |
@@ -37,6 +39,8 @@ This project is a launcher, independent of Genymobile. It uses Windows PowerShel
 > 不要把睡觉前把手机放在上铺的床上！不然你就得用这个工具了，记得买个有线鼠标，或者赶在手机坏透之前连上你的蓝牙鼠标吧！
 
 ### 安装与使用
+
+双击 **Start.cmd** 打开图形面板。首次使用先点 **Check**，完成后点**刷新**。面板检查 ADB 状态以及 Windows 是否识别到 USB 手机。仅凭 ADB 无设备记录，无法确定是充电线还是未打开 USB 调试。请在手机上完成授权，重新接线或授权后再刷新。面板不显示设备序列号。
 
 在 Windows x64 上 **[下载并解压](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest)**，双击 Check.cmd。程序从 **[scrcpy 官方发布页](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)** 下载 5.0.1 版，校验 SHA-256 后解压到 %LOCALAPPDATA%\ScrcpyCompanion。使用 USB 数据线连接一部手机。投屏需要打开 USB 调试并授权当前电脑。若触控已失效且尚未授权，可先尝试 OTG.cmd 或实体 USB 鼠标操作手机屏幕。OTG 只提供输入，不显示镜像，也不会绕过安卓授权。
 
