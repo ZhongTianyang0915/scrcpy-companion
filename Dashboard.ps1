@@ -77,8 +77,9 @@ $mirror=New-Control Button 'Mirror  投屏' 22 146 166 50
 $keys=New-Control Button 'Keyboard  键盘' 201 146 166 50
 $otg=New-Control Button 'OTG  仅输入' 380 146 166 50
 [void](New-Control Label 'OTG provides input only. It cannot mirror or grant authorization.  OTG 仅提供键鼠输入，无法投屏或代替授权。' 24 212 520 53)
-$check=New-Control Button 'Check  安装或验证' 22 282 240 44
-$close=New-Control Button 'Close  关闭' 306 282 240 44
+$check=New-Control Button 'Check  安装或验证' 22 282 166 44
+$shortcuts=New-Control Button 'Shortcuts  快捷键' 201 282 166 44
+$close=New-Control Button 'Close  关闭' 380 282 166 44
 function Set-View($result){
     $title.Text="USB   /   $result"
     $info.Text=$help[$result]
@@ -100,13 +101,17 @@ function Start-Action($mode){
 $refresh.Add_Click({Refresh-Status});$mirror.Add_Click({Start-Action 'Mirror'})
 $keys.Add_Click({Start-Action 'Keyboard'});$otg.Add_Click({Start-Action 'OTG'})
 $check.Add_Click({Start-Action 'Check'});$close.Add_Click({$form.Close()})
+$shortcuts.Add_Click({
+    try { & "$homeDir\Companion.ps1" -Mode Configure }
+    catch { [void][Windows.Forms.MessageBox]::Show($form,'Cannot open shortcuts. Extract the complete ZIP and retry. 请完整解压安装包后再试。','scrcpy Companion') }
+})
 $form.Add_Shown({Refresh-Status})
 if($SelfTest){
     foreach($case in @('A device|Ready','A offline|Offline','B unauthorized|Authorize','A device,B offline|Multiple','|NoDevice','A recovery|Mode','host:123 device|NoUsb')){
         $raw,$want=$case.Split('|')
         $got=Get-Connection ($raw.Split(',')) $false
         Set-View $got
-        if($got -ne $want -or $mirror.Enabled -ne ($got -eq 'Ready') -or !$info.Text){throw $case}
+        if($got -ne $want -or $mirror.Enabled -ne ($got -eq 'Ready') -or !$info.Text -or !$shortcuts.Enabled){throw $case}
     }
     if((Get-Connection @() $true) -ne 'NoAdb'){throw 'PnP'}
     'PASS: USB, driver, authorization, offline, multiple, network, recovery and button states'

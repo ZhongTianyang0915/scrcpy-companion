@@ -1,4 +1,7 @@
 *.dpapi
+*.dpapi.*.tmp
+*.fixture
+*.exe
 *.zip
 *.log
 *.lnk
