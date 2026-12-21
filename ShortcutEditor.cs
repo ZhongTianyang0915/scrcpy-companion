@@ -6,9 +6,6 @@ namespace Companion
 {
     public sealed class ShortcutEditor : Form
     {
-        private const string PresetHint = "Use 1–128 printable ASCII characters, including spaces.\n请输入 1–128 个可打印 ASCII 字符，空格也会保留。";
-        private const string KeepPresetHint = "Leave blank to keep the saved preset.\n留空则保留已保存的预设。";
-
         private readonly ShortcutStore store;
         private readonly ListView shortcuts;
         private readonly Button add;
@@ -33,7 +30,7 @@ namespace Companion
                 throw new ArgumentNullException("store");
             this.store = store;
 
-            Text = "Preset shortcuts | 预设快捷键";
+            Text = Strings.PresetShortcuts;
             Font = SystemFonts.MessageBoxFont;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleDimensions = new SizeF(96, 96);
@@ -51,14 +48,13 @@ namespace Companion
             Controls.Add(viewport);
 
             var usage = Note(
-                "Select the phone field in the mirror and release the keys. No Enter is sent. Anyone using this Windows session can trigger a shortcut. Test with dummy text first.\n" +
-                "先选中投屏里的输入框，松开快捷键后输入一次，不按回车。能操作当前 Windows 会话的人也能触发。请先用测试内容验证。");
+                Strings.EditorUsage);
             layout.Controls.Add(usage);
 
             shortcuts = new ListView
             {
                 Name = "shortcuts",
-                AccessibleName = "Configured shortcuts | 已配置的快捷键",
+                AccessibleName = Strings.ConfiguredShortcuts,
                 Dock = DockStyle.Top,
                 Height = 112,
                 View = View.Details,
@@ -67,8 +63,8 @@ namespace Companion
                 MultiSelect = false,
                 HeaderStyle = ColumnHeaderStyle.Nonclickable
             };
-            shortcuts.Columns.Add("Shortcut | 快捷键", 215);
-            shortcuts.Columns.Add("Label | 标签", 420);
+            shortcuts.Columns.Add(Strings.Shortcut, 215);
+            shortcuts.Columns.Add(Strings.Label, 420);
             shortcuts.SizeChanged += delegate { SizeColumns(); };
             shortcuts.SelectedIndexChanged += delegate { UpdateActions(); };
             shortcuts.ItemActivate += delegate { EditSelected(); };
@@ -78,9 +74,9 @@ namespace Companion
             listStatus.Visible = false;
             layout.Controls.Add(listStatus);
 
-            add = Action("add", "&Add | 新增", delegate { BeginEdit(null); });
-            edit = Action("edit", "&Edit | 编辑", delegate { EditSelected(); });
-            clear = Action("clear", "C&lear | 清除", delegate { ClearSelected(); });
+            add = Action("add", Strings.Add, delegate { BeginEdit(null); });
+            edit = Action("edit", Strings.Edit, delegate { EditSelected(); });
+            clear = Action("clear", Strings.Clear, delegate { ClearSelected(); });
             layout.Controls.Add(Buttons(add, edit, clear));
 
             editPanel = Stack(2);
@@ -91,33 +87,33 @@ namespace Companion
             editPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             editPanel.Visible = false;
 
-            modifiers = Selector("modifiers", "Shortcut modifiers | 快捷键修饰键", 140);
-            key = Selector("key", "Shortcut key | 快捷键按键", 76);
+            modifiers = Selector("modifiers", Strings.Modifiers, 140);
+            key = Selector("key", Strings.ShortcutKey, 76);
             modifiers.Items.AddRange(new object[] { "Ctrl+Shift", "Ctrl+Alt" });
             modifiers.SelectedIndexChanged += delegate { SetAvailableKeys(); };
             var chordFields = Buttons(modifiers, key);
             chordFields.Margin = Padding.Empty;
-            Row("Shortcut | 快捷键", chordFields);
+            Row(Strings.Shortcut, chordFields);
 
-            label = Field("label", "Optional, visible label | 标签（可选、可见）", 33);
-            Row("Label (optional, visible) | 标签（可选、可见）", label);
-            preset = Field("preset", "Preset text | 预设文本", 129);
+            label = Field("label", Strings.VisibleLabel, 33);
+            Row(Strings.VisibleLabelHeading, label);
+            preset = Field("preset", Strings.PresetText, 129);
             preset.UseSystemPasswordChar = true;
             preset.ShortcutsEnabled = false;
-            Row("Preset | 预设", preset);
+            Row(Strings.Preset, preset);
 
-            presetHint = Note(PresetHint);
+            presetHint = Note(Strings.PresetHint);
             Span(presetHint);
             editStatus = Note("");
             editStatus.Name = "editStatus";
             editStatus.Visible = false;
             Span(editStatus);
             Span(Buttons(
-                Action("save", "&Save | 保存", delegate { SaveChanges(); }),
-                Action("cancelEdit", "Ca&ncel edit | 取消编辑", delegate { EndEdit(); })));
+                Action("save", Strings.Save, delegate { SaveChanges(); }),
+                Action("cancelEdit", Strings.CancelEdit, delegate { EndEdit(); })));
             layout.Controls.Add(editPanel);
 
-            layout.Controls.Add(Buttons(Action("close", "Cl&ose | 关闭", delegate { Close(); })));
+            layout.Controls.Add(Buttons(Action("close", Strings.Close, delegate { Close(); })));
             layout.SizeChanged += delegate
             {
                 int width = Math.Max(1, layout.ClientSize.Width - layout.Padding.Horizontal - 12);
@@ -288,13 +284,13 @@ namespace Companion
                 }
                 listLoaded = true;
                 if (shortcuts.Items.Count == 0)
-                    SetStatus(listStatus, "No shortcuts configured. | 尚未配置快捷键。");
+                    SetStatus(listStatus, Strings.NoShortcuts);
                 if (store.CleanupPending)
-                    SetStatus(listStatus, "Saved. Old encrypted files still exist. Close older copies and save again.\n已保存，但旧加密文件仍在。请关闭旧版程序后再保存一次。");
+                    SetStatus(listStatus, Strings.CleanupPending);
             }
             catch (InvalidOperationException)
             {
-                SetStatus(listStatus, "Cannot load. Check your Windows account. Clear.cmd resets all presets.\n无法加载。请检查 Windows 账户。如要清空所有预设，请运行 Clear.cmd。");
+                SetStatus(listStatus, Strings.CannotLoad);
             }
             finally
             {
@@ -329,7 +325,7 @@ namespace Companion
             modifiers.SelectedIndex = previousChord != null && previousChord.StartsWith("Ctrl+Alt+", StringComparison.Ordinal) ? 1 : 0;
             key.SelectedItem = previousChord == null ? null : previousChord.Substring(previousChord.LastIndexOf('+') + 1);
             editStatus.Visible = false;
-            presetHint.Text = previousChord == null ? PresetHint : KeepPresetHint + "\n" + PresetHint;
+            presetHint.Text = previousChord == null ? Strings.PresetHint : Strings.KeepPresetHint + "\n" + Strings.PresetHint;
             editPanel.Visible = true;
             FitRows();
             modifiers.Focus();
@@ -355,7 +351,7 @@ namespace Companion
                 return;
             if (key.SelectedIndex < 0)
             {
-                ShowEditError("Choose a shortcut key. | 请选择快捷键按键。", key);
+                ShowEditError(Strings.ChooseKey, key);
                 return;
             }
             string chord = modifiers.SelectedItem + "+" + key.SelectedItem;
@@ -363,26 +359,26 @@ namespace Companion
             {
                 if (item.Text == chord && item.Text != previousChord)
                 {
-                    ShowEditError("This shortcut is already configured. | 此快捷键已配置。", key);
+                    ShowEditError(Strings.DuplicateShortcut, key);
                     return;
                 }
             }
             if (label.TextLength > 32)
             {
-                ShowEditError("Use 32 characters or fewer for the label. | 标签最多 32 个字符。", label);
+                ShowEditError(Strings.LabelTooLong, label);
                 return;
             }
             string value = preset.Text;
             if ((previousChord == null && value.Length == 0) || value.Length > 128)
             {
-                ShowEditError(PresetHint, preset);
+                ShowEditError(Strings.PresetHint, preset);
                 return;
             }
             foreach (char character in value)
             {
                 if (character < ' ' || character > '~')
                 {
-                    ShowEditError(PresetHint, preset);
+                    ShowEditError(Strings.PresetHint, preset);
                     return;
                 }
             }
@@ -392,7 +388,7 @@ namespace Companion
             }
             catch (InvalidOperationException ex)
             {
-                ShowEditError(ex.Message + "\n无法保存快捷键，请按上方提示操作后再试。", key);
+                ShowEditError(ex.Message + "\n" + Strings.CannotSave, key);
                 return;
             }
             EndEdit();
@@ -406,8 +402,8 @@ namespace Companion
 
             string chord = shortcuts.SelectedItems[0].Text;
             DialogResult result = MessageBox.Show(this,
-                "Clear " + chord + " and its saved preset?\n清除 " + chord + " 及其保存的预设？",
-                "Clear preset shortcut | 清除预设快捷键", MessageBoxButtons.YesNo,
+                String.Format(Strings.ClearPrompt, chord),
+                Strings.ClearTitle, MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (result != DialogResult.Yes)
                 return;
@@ -417,7 +413,7 @@ namespace Companion
             }
             catch (InvalidOperationException)
             {
-                SetStatus(listStatus, "Could not clear the shortcut. | 无法清除该快捷键。");
+                SetStatus(listStatus, Strings.CannotClear);
                 return;
             }
             RefreshList(null);

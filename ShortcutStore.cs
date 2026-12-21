@@ -24,8 +24,8 @@ namespace Companion
     public sealed class ShortcutStore
     {
         const DataProtectionScope Scope = DataProtectionScope.CurrentUser;
-        const string Changed = "Shortcuts changed. Reopen the editor and try again.";
-        const string Unavailable = "Cannot read the shortcuts. Check the Windows account and local settings.";
+        static string Changed { get { return Strings.StoreChanged; } }
+        static string Unavailable { get { return Strings.StoreUnavailable; } }
         readonly string file;
         readonly string[] legacy;
         string revision;
@@ -40,13 +40,13 @@ namespace Companion
         {
             if (chord == null || !Regex.IsMatch(chord, @"\ACtrl\+(Shift|Alt)\+([A-Z0-9]|F(?:[1-9]|10))\z") ||
                 chord == "Ctrl+Alt+F10")
-                throw new InvalidOperationException("Choose a valid shortcut. Ctrl+Alt+F10 is reserved.");
+                throw new InvalidOperationException(Strings.InvalidChord);
         }
 
         static void ValidateText(string text)
         {
             if (String.IsNullOrEmpty(text) || text.Length > 128 || text.Any(c => c < ' ' || c > '~'))
-                throw new InvalidOperationException("Enter 1 to 128 printable ASCII characters.");
+                throw new InvalidOperationException(Strings.InvalidText);
         }
 
         // Legacy ConvertFrom-SecureString used Windows DPAPI on UTF-16LE bytes.
@@ -84,7 +84,7 @@ namespace Companion
                         if (!File.Exists(path)) continue;
                         var chord="Ctrl+Shift+"+Path.GetFileNameWithoutExtension(path);
                         try { entries.Add(new ShortcutInfo(chord,"",ReadLegacy(path))); }
-                        catch (Exception) { entries.Add(new ShortcutInfo(chord,"Unavailable / 请替换或移除",new byte[0])); }
+                        catch (Exception) { entries.Add(new ShortcutInfo(chord,Strings.LegacyUnavailable,new byte[0])); }
                     }
                     version = "legacy:" + String.Join(":",entries.Select(x=>x.Chord+Convert.ToBase64String(x.Cipher)));
                     return entries;
@@ -135,7 +135,7 @@ namespace Companion
         void Write(List<ShortcutInfo> entries)
         {
             if (entries.Any(x=>x.Cipher.Length==0))
-                throw new InvalidOperationException("Replace or remove the unavailable legacy preset first.");
+                throw new InvalidOperationException(Strings.LegacyNeedsReplacement);
             var version = Guid.NewGuid().ToString("N");
             var temp = file+"."+version+".tmp";
             using (var stream = new MemoryStream())
@@ -170,11 +170,11 @@ namespace Companion
         {
             using (var mutex = new Mutex(false, @"Local\ScrcpyCompanionSettings"))
             {
-                try { if (!mutex.WaitOne(2000)) throw new InvalidOperationException("Settings are busy. Try again."); }
+                try { if (!mutex.WaitOne(2000)) throw new InvalidOperationException(Strings.BusySettings); }
                 catch (AbandonedMutexException) { }
                 try { action(); }
                 catch (InvalidOperationException) { throw; }
-                catch (Exception) { throw new InvalidOperationException("Cannot update the local settings. Reopen the editor and check the list."); }
+                catch (Exception) { throw new InvalidOperationException(Strings.CannotUpdateSettings); }
                 finally { mutex.ReleaseMutex(); }
             }
         }
@@ -183,13 +183,13 @@ namespace Companion
         {
             ValidateChord(chord);
             label = (label ?? "").Trim();
-            if (label.Length > 32 || label.Any(Char.IsControl)) throw new InvalidOperationException("Use a label up to 32 characters.");
+            if (label.Length > 32 || label.Any(Char.IsControl)) throw new InvalidOperationException(Strings.InvalidLabel);
             Exclusive(delegate {
                 var entries = Current();
                 var previous = entries.Find(x => x.Chord == previousChord);
                 if (!String.IsNullOrEmpty(previousChord) && previous == null) throw new InvalidOperationException(Changed);
                 if (entries.Any(x => x.Chord == chord && x != previous))
-                    throw new InvalidOperationException("Shortcut already assigned. Choose another.");
+                    throw new InvalidOperationException(Strings.ChordAssigned);
                 byte[] cipher;
                 if (previous != null && String.IsNullOrEmpty(value)) cipher = previous.Cipher;
                 else

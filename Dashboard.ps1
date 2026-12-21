@@ -15,18 +15,10 @@ function Get-Connection([string[]]$lines,[bool]$usb){
     if($devices[0] -match '^emulator-|^\S*:\d+\s'){return 'NoUsb'}
     return 'Ready'
 }
-$help=@{
-    Missing='Install scrcpy with Check first.  请先点 Check 下载并校验 scrcpy。'
-    Multiple='Multiple devices. Leave one USB phone connected.  请只保留一台 USB 手机，断开其他设备或模拟器。'
-    NoAdb='Phone detected. Check USB debugging and the ADB driver.  检测到手机，请检查 USB 调试和 ADB 驱动。'
-    NoDevice='No ADB device. Check the data cable, USB port, driver and debugging.  未检测到设备，请检查数据线、接口、驱动和 USB 调试。'
-    Authorize='Approve this PC on the phone. With broken touch, use a USB mouse or OTG first.  请在手机上授权此电脑。触控失效可先用 USB 鼠标或 OTG。'
-    Offline='Reconnect the cable and unlock the phone.  设备离线，请重新连接并解锁。'
-    Mode='Start Android normally.  请先正常启动安卓系统。'
-    NoUsb='No confirmed USB transport. Check the cable and close emulators.  未确认 USB 连接，检查数据线并关闭模拟器。'
-    Ready='One authorized USB phone is ready.  已连接一台获得授权的 USB 手机。'
-    Error='ADB check failed or timed out. Check the driver and retry.  ADB 检查失败或超时，请检查驱动并重试。'
-}
+. "$homeDir\Locales.ps1"
+$codes=@('en','zh-CN','zh-TW')
+$ui=@{Code=Get-CompanionLanguage;State='NoDevice'}
+$ui.Words=Get-CompanionText $ui.Code
 function Invoke-AdbRead([string]$command){
     $psi=[Diagnostics.ProcessStartInfo]::new($adb,$command)
     $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
@@ -57,7 +49,7 @@ function Get-Status {
         return $result
     }catch{return 'Error'}
 }
-if($Diagnose){$result=Get-Status;"$result - $($help[$result])";return}
+if($Diagnose){$result=Get-Status;"$($ui.Words[$result]) - $($ui.Words[('Help'+$result)])";return}
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $form=New-Object Windows.Forms.Form
@@ -69,23 +61,56 @@ function New-Control($type,$text,$x,$y,$width,$height){
     $ctrl=New-Object "Windows.Forms.$type";$ctrl.Text=$text
     $ctrl.SetBounds($x,$y,$width,$height);$form.Controls.Add($ctrl);$ctrl
 }
-$title=New-Control Label 'USB' 22 17 350 34
-$title.Font=[Drawing.Font]::new('Segoe UI',14,[Drawing.FontStyle]::Bold)
-$refresh=New-Control Button 'Refresh  刷新' 386 13 160 38
-$info=New-Control Label '' 24 64 520 80
-$mirror=New-Control Button 'Mirror  投屏' 22 146 166 50
-$keys=New-Control Button 'Keyboard  键盘' 201 146 166 50
-$otg=New-Control Button 'OTG  仅输入' 380 146 166 50
-[void](New-Control Label 'OTG provides input only. It cannot mirror or grant authorization.  OTG 仅提供键鼠输入，无法投屏或代替授权。' 24 212 520 53)
-$check=New-Control Button 'Check  安装或验证' 22 282 166 44
-$shortcuts=New-Control Button 'Shortcuts  快捷键' 201 282 166 44
-$close=New-Control Button 'Close  关闭' 380 282 166 44
+$title=New-Control Label '' 22 17 268 38
+$title.Font=[Drawing.Font]::new('Segoe UI',13,[Drawing.FontStyle]::Bold)
+$language=New-Control ComboBox '' 300 17 126 34
+$language.DropDownStyle='DropDownList'
+$language.Items.AddRange([object[]]@('English','简体中文','繁體中文'))
+$language.SelectedIndex=$codes.IndexOf($ui.Code)
+$refresh=New-Control Button '' 438 12 108 38
+$info=New-Control Label '' 24 64 520 74
+$mirror=New-Control Button '' 22 144 166 50
+$keys=New-Control Button '' 201 144 166 50
+$otg=New-Control Button '' 380 144 166 50
+$hint=New-Control Label '' 24 209 520 62
+$check=New-Control Button '' 22 282 166 44
+$shortcuts=New-Control Button '' 201 282 166 44
+$close=New-Control Button '' 380 282 166 44
 function Set-View($result){
-    $title.Text="USB   /   $result"
-    $info.Text=$help[$result]
+    $ui.State=$result
+    $t=$ui.Words
+    $title.Text="USB  ·  $($t[$result])"
+    $info.Text=$t[('Help'+$result)]
+    $language.AccessibleName=$t.Language
+    $refresh.Text=$t.Refresh
+    $mirror.Text=$t.Mirror
+    $keys.Text=$t.Keyboard
+    $otg.Text=$t.OTG
+    $hint.Text=$t.Hint
+    $check.Text=$t.Check
+    $shortcuts.Text=$t.Shortcuts
+    $close.Text=$t.Close
     $mirror.Enabled=$keys.Enabled=$result -eq 'Ready'
     $otg.Enabled=$result -notin 'Missing','Multiple'
 }
+function Set-UiLanguage([string]$code){
+    $ui.Code=$code
+    $ui.Words=Get-CompanionText $code
+    Set-View $ui.State
+}
+$language.Add_SelectedIndexChanged({
+    if($language.SelectedIndex -lt 0){return}
+    $choice=$codes[$language.SelectedIndex]
+    if($choice -eq $ui.Code){return}
+    try{Save-CompanionLanguage $choice}
+    catch{
+        $language.SelectedIndex=$codes.IndexOf($ui.Code)
+        [void][Windows.Forms.MessageBox]::Show($form,$ui.Words.SaveError,$form.Text)
+        return
+    }
+    Set-UiLanguage $choice
+})
+Set-View $ui.State
 function Refresh-Status{
     $form.UseWaitCursor=$true
     try{Set-View (Get-Status)}finally{$form.UseWaitCursor=$false}
@@ -96,14 +121,28 @@ function Start-Action($mode){
         $state=Get-Status;Set-View $state
         if($state -ne 'Ready'){return}
     }
-    Start-Process -FilePath (Join-Path $homeDir "$mode.cmd") -WorkingDirectory $homeDir -WindowStyle Normal
+    try {
+        $launcher=Join-Path $homeDir 'QuietStart.exe'
+        if(Test-Path -LiteralPath $launcher){
+            $launch=[Diagnostics.ProcessStartInfo]::new($launcher,$mode)
+        }else{
+            $argsLine='-NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File "'+$homeDir+'\Companion.ps1" -Mode '+$mode+' -Quiet'
+            $launch=[Diagnostics.ProcessStartInfo]::new("$PSHOME\powershell.exe",$argsLine)
+        }
+        $launch.UseShellExecute=$false
+        $launch.CreateNoWindow=$true
+        $launch.WorkingDirectory=$homeDir
+        [Diagnostics.Process]::Start($launch).Dispose()
+    } catch {
+        [void][Windows.Forms.MessageBox]::Show($form,$ui.Words.StartError,'scrcpy Companion')
+    }
 }
 $refresh.Add_Click({Refresh-Status});$mirror.Add_Click({Start-Action 'Mirror'})
 $keys.Add_Click({Start-Action 'Keyboard'});$otg.Add_Click({Start-Action 'OTG'})
 $check.Add_Click({Start-Action 'Check'});$close.Add_Click({$form.Close()})
 $shortcuts.Add_Click({
-    try { & "$homeDir\Companion.ps1" -Mode Configure }
-    catch { [void][Windows.Forms.MessageBox]::Show($form,'Cannot open shortcuts. Extract the complete ZIP and retry. 请完整解压安装包后再试。','scrcpy Companion') }
+    try { & "$homeDir\Companion.ps1" -Mode Configure -Language $ui.Code }
+    catch { [void][Windows.Forms.MessageBox]::Show($form,$ui.Words.ConfigureError,'scrcpy Companion') }
 })
 $form.Add_Shown({Refresh-Status})
 if($SelfTest){
@@ -112,6 +151,14 @@ if($SelfTest){
         $got=Get-Connection ($raw.Split(',')) $false
         Set-View $got
         if($got -ne $want -or $mirror.Enabled -ne ($got -eq 'Ready') -or !$info.Text -or !$shortcuts.Enabled){throw $case}
+    }
+    foreach($locale in $codes){
+        Set-UiLanguage $locale
+        foreach($stateCode in 'Ready','NoAdb','NoDevice','Missing','Multiple','Mode','NoUsb','Authorize','Offline','Error'){
+            Set-View $stateCode
+            if(!$info.Text -or !$title.Text.Contains($ui.Words[$stateCode]) -or $mirror.Enabled -ne ($stateCode -eq 'Ready')){throw "Bad status $locale $stateCode"}
+        }
+        if(!$language.AccessibleName -or !$shortcuts.Text -or !$hint.Text){throw "Incomplete UI $locale"}
     }
     if((Get-Connection @() $true) -ne 'NoAdb'){throw 'PnP'}
     'PASS: USB, driver, authorization, offline, multiple, network, recovery and button states'

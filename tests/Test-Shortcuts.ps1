@@ -6,6 +6,7 @@ try{
     $files=@("$root\ShortcutStore.cs","$root\ShortcutSession.cs","$PSScriptRoot\ShortcutTests.cs")
     if(!(Test-Path $files[0]) -or !(Test-Path $files[1])){throw 'Missing shortcut store and listener. No presets can be added.'}
     $files+="$root\ShortcutEditor.cs"
+    $files+=@("$root\Strings.cs","$PSScriptRoot\EditorLanguages.cs")
     Add-Type -Path $files -ReferencedAssemblies System.Security,System.Core,System.Drawing,System.Windows.Forms
     Add-Type -TypeDefinition @'
 using System;
@@ -28,6 +29,9 @@ class FakeUsb {
     $test=ConvertTo-SecureString '019' -AsPlainText -Force
     try{ConvertFrom-SecureString $test | Set-Content -LiteralPath "$data\X.dpapi" -Encoding ascii}finally{$test.Dispose()}
     [Companion.ShortcutTests]::Run($data)
+    $editorDir=Join-Path $box 'test-editor'
+    [void][IO.Directory]::CreateDirectory($editorDir)
+    [Companion.EditorLanguages]::Run($editorDir)
 }finally{
     if([IO.Path]::GetFileName($box) -match '^CompanionTest-[a-f0-9]{32}$' -and [IO.Path]::GetDirectoryName($box) -eq [IO.Path]::GetTempPath().TrimEnd('\')){
         Remove-Item -LiteralPath $box -Recurse -Force

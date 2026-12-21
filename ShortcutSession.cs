@@ -65,6 +65,17 @@ namespace Companion
         readonly Process mirror;
         readonly string adb, serial, transport;
         readonly Stopwatch clock=Stopwatch.StartNew();
+        public bool Quiet { get; set; }
+        int showingNotice;
+        void Notice(string message)
+        {
+            if (!Quiet) { Console.Error.WriteLine(message); return; }
+            if (Interlocked.Exchange(ref showingNotice,1)!=0) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                try { System.Windows.Forms.MessageBox.Show(message,"scrcpy Companion"); }
+                finally { Interlocked.Exchange(ref showingNotice,0); }
+            });
+        }
         IntPtr window;
         int pendingKey;
         bool active;
@@ -73,8 +84,8 @@ namespace Companion
 
         public ShortcutSession(Process mirror,string adb,string serial,string transport,ShortcutStore store)
         {
-            if (!Regex.IsMatch(serial,@"\A[A-Za-z0-9_.-]+\z")) throw new InvalidOperationException("Invalid USB identity.");
-            if (!Regex.IsMatch(transport,@"\A[0-9]+\z")) throw new InvalidOperationException("Invalid USB transport.");
+            if (!Regex.IsMatch(serial,@"\A[A-Za-z0-9_.-]+\z")) throw new InvalidOperationException(Strings.InvalidUsbIdentity);
+            if (!Regex.IsMatch(transport,@"\A[0-9]+\z")) throw new InvalidOperationException(Strings.InvalidUsbTransport);
             this.mirror=mirror; this.adb=adb; this.serial=serial; this.transport=transport; this.store=store;
         }
 
@@ -86,19 +97,25 @@ namespace Companion
             var parts=Regex.Split(rows[0],@"\s+");
             return parts.Length>=2 && parts[0]==expected && parts[1]=="device";
         }
+        public static string UsbSerial(string adb)
+        {
+            string serial=Query(adb,"-d get-serialno");
+            if (!Regex.IsMatch(serial,@"\A[A-Za-z0-9_.-]+\z")) throw new InvalidOperationException(Strings.CheckUsb);
+            return serial;
+        }
         public static string Identify(string adb,string serial)
         {
             string devices=Query(adb,"devices -l");
             var ids=Regex.Matches(devices,@"(?:^|\s)transport_id:([0-9]+)(?=\s|$)");
             if (!SameDevice(devices,Query(adb,"-d get-serialno"),serial) || ids.Count!=1)
-                throw new InvalidOperationException("Cannot identify a single authorized USB transport.");
+                throw new InvalidOperationException(Strings.CannotIdentifyUsb);
             return ids[0].Groups[1].Value;
         }
 
         static uint LastInput()
         {
             InputTime state=new InputTime {Size=(uint)Marshal.SizeOf(typeof(InputTime))};
-            if (!GetLastInputInfo(ref state)) throw new InvalidOperationException("Input unavailable.");
+            if (!GetLastInputInfo(ref state)) throw new InvalidOperationException(Strings.InputUnavailable);
             return state.Time;
         }
         static bool Down(int vk) { return GetAsyncKeyState(vk)<0; }
@@ -133,7 +150,7 @@ namespace Companion
                 uint vk=parts[2].Length==1 ? parts[2][0] : 111u+UInt32.Parse(parts[2].Substring(1),CultureInfo.InvariantCulture);
                 if (RegisterHotKey(IntPtr.Zero,++id,modifiers,vk)) bindings.Add(id,item.Chord);
                 else if (conflicts.Add(item.Chord))
-                    Console.Error.WriteLine("Shortcut unavailable / 快捷键已被占用: "+item.Chord);
+                    Notice(String.Format(Strings.ShortcutUnavailable, item.Chord));
             }
             active=true;
             nextCheck=clock.ElapsedMilliseconds+400;
@@ -192,7 +209,7 @@ namespace Companion
                     catch (Exception)
                     {
                         Deactivate();
-                        if (!warned) Console.Error.WriteLine("Check the field, shortcut settings and USB device. No automatic retry. / 请检查输入框、快捷键和 USB 设备，不会自动重试。");
+                        if (!warned) Notice(Strings.SessionWarning);
                         warned=true;
                         Thread.Sleep(800);
                     }
@@ -213,9 +230,9 @@ namespace Companion
         {
             var output=process.StandardOutput.ReadToEndAsync();
             var error=process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(5000)) { process.Kill(); throw new TimeoutException(); }
+            if (!process.WaitForExit(5000)) { process.Kill(); throw new TimeoutException(Strings.AdbTimeout); }
             if (process.ExitCode!=0 || !output.Wait(1000) || !error.Wait(1000))
-                throw new InvalidOperationException("ADB failed.");
+                throw new InvalidOperationException(Strings.AdbFailed);
             return output.Result.Trim();
         }
         static string Query(string adb,string args)
@@ -226,7 +243,7 @@ namespace Companion
         {
             if (!safe()) return;
             if (Identify(adb,serial)!=transport)
-                throw new InvalidOperationException("USB device changed.");
+                throw new InvalidOperationException(Strings.UsbChanged);
             if (!safe()) return;
             using (var child=Start(adb,"-t "+transport+" shell -T",true))
             {
