@@ -4,13 +4,13 @@ If your Android screen still lights up but taps no longer register, use your Win
 
 **Choose a mode.** If you have already authorized USB debugging on this PC, start with **Mirror.cmd** after setup. Otherwise, try **OTG.cmd** for input only while looking at the phone screen.
 
-[〔↓ Download ZIP〕](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest) · [〔→ 简体中文〕](#简体中文) · [〔→ 繁體中文〕](#繁體中文)
+[〔↓ Download ZIP〕](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest) · [〔→ 简体中文〕](#简体中文)
 
 ## Setup
 
 On Windows x64, download the full v1.3.0 release ZIP from the link above and extract it. Double-click **QuietStart.exe**, the included .NET Framework GUI launcher, to open the dashboard through your local Windows PowerShell 5.1 with no console during normal use. **Start.cmd** also works and may briefly show a console window. If you are using a source checkout without the executable, you can run **Start.cmd** or build the launcher with **Build-Launcher.cmd**.
 
-The language selector at the top of the dashboard offers **English**, **简体中文** and **繁體中文**. The initial selection follows your Windows display language. Your choice is remembered for your Windows user account and applied to the dashboard immediately. Relaunch any running mirror to apply the new language to it.
+The language selector at the top of the dashboard offers **English**, **简体中文** and **繁體中文** (Traditional Chinese). The initial selection follows your Windows display language. Your choice is remembered for your Windows user account and applied to the dashboard immediately. Relaunch any running mirror to apply the new language to it.
 
 Choose **Check** on first use, then **Refresh**. The dashboard reads ADB status and looks for USB phone devices in Windows. A missing ADB connection alone cannot distinguish a charge-only cable from disabled debugging. Trust the computer on the phone itself. Refresh after changing cables or permissions. No USB serial numbers are shown.
 
@@ -85,48 +85,3 @@ Ctrl+Alt+F10 toggles three click-through markers calibrated for a portrait 1184 
 从 v1.1 升级时，请关闭旧面板和投屏，完整解压新版。使用同一个 Windows 用户即可继续使用 Ctrl+Shift+X 和 Ctrl+Shift+Z。第一次成功保存或删除时才会迁移到新的加密配置，旧版无法读取新格式。清空配置请关闭投屏后运行 **Clear.cmd**。如需卸载，再删除专用运行目录和解压目录。
 
 Ctrl+Alt+F10 切换三个鼠标穿透标记，默认适配 1184 × 2400 竖屏，位置见 `Markers.ps1`。本项目为独立启动工具，与 Genymobile 无隶属关系。使用 Windows PowerShell 5.1 和 DirectSound。运行 `powershell.exe -NoProfile -STA -File .\Companion.ps1 -Mode Test` 和 `powershell.exe -NoProfile -STA -File .\Dashboard.ps1 -SelfTest` 可使用虚构数据做隔离测试，不会向手机输入。
-
----
-
-## 繁體中文
-
-Android 手機還能顯示畫面，但觸控部分或完全失效？使用 Windows 電腦的鍵盤和滑鼠操作手機。平時也可以將手機的訊息視窗與電腦上的工作視窗並排，一邊工作一邊回覆訊息。經你授權，支援電腦操作的 AI 助理也可以透過投放視窗使用手機應用程式。
-
-**如何選擇模式**　如果已在這臺電腦上授權 USB 偵錯，完成安裝後可使用 **Mirror.cmd** 投放螢幕。如果尚未授權，可以先試 **OTG.cmd**，此時需要看著手機螢幕操作。
-
-> 睡覺前別把手機放在上鋪的床上！不然你就得用這個工具了。記得買個有線滑鼠，或趁手機還能操作時先連上藍牙滑鼠吧！
-
-### 安裝與使用
-
-在 Windows x64 上 [〔↓ 下載完整的 v1.3.0 發行 ZIP 檔〕](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest) 並解壓縮，按兩下 **QuietStart.exe** 開啟圖形介面。這是發行套件內附的 .NET Framework 圖形啟動程式，透過本機的 Windows PowerShell 5.1 啟動，正常使用時不會顯示命令列視窗。也可以執行 **Start.cmd**，可能會短暫顯示命令列視窗。如果你使用的是未包含執行檔的原始碼，可以直接執行 **Start.cmd**，也可以執行 **Build-Launcher.cmd** 建置啟動程式。
-
-主介面上方可切換 **English**、**简体中文** 和 **繁體中文**。首次使用時會依 Windows 顯示語言自動選擇，之後會記住目前 Windows 使用者的設定。切換時主介面立即更新，已開啟的投放視窗需重新啟動才會套用新語言。
-
-首次使用時，先按**安裝或驗證**，完成後按**重新整理**。程式會檢查 ADB 狀態，以及 Windows 是否辨識到透過 USB 連線的手機。僅憑 ADB 找不到裝置的結果，無法確定是 USB 線材僅支援充電，還是未啟用 USB 偵錯。請在手機上完成授權，更換線材或重新授權後再重新整理。介面不顯示裝置序號。
-
-主介面提供**重新整理、投放螢幕、實體鍵盤模式、OTG 僅輸入、安裝或驗證、快速鍵、關閉**。按**安裝或驗證**或執行 Check.cmd，程式會從 [〔↗ scrcpy 官方發行頁面〕](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1) 下載 5.0.1 版，驗證 SHA-256 後解壓縮至 %LOCALAPPDATA%\ScrcpyCompanion。使用 USB 資料傳輸線連接一部手機。投放螢幕需要啟用 USB 偵錯並授權目前電腦。如果觸控已失效且尚未授權，可先嘗試 OTG.cmd 或實體 USB 滑鼠操作手機。OTG 只提供輸入功能，無法投放畫面或略過 Android 授權。
-
-| 按兩下執行 | 功能 |
-| --- | --- |
-| Mirror.cmd | 投放螢幕與鍵鼠控制，使用 SDK 鍵盤輸入。關閉投放視窗即可停止。 |
-| Keyboard.cmd | 模擬實體鍵盤輸入（UHID）。切換前請先關閉已開啟的 Companion 投放視窗。 |
-| OTG.cmd | 透過 USB 模擬鍵盤及滑鼠輸入，需裝置及驅動程式支援。 |
-| Configure.cmd | 開啟與主介面「快速鍵」相同的設定視窗。 |
-| Clear.cmd | 確認後清除目前使用者的所有 Companion 預設內容，包含舊版 X、Z。 |
-
-### 設定預設快速鍵
-
-1. 開啟主介面，選擇**快速鍵 → 新增**。設定預設內容是選用功能，無須連接手機。選擇 **Ctrl+Shift** 或 **Ctrl+Alt**，再搭配 **A–Z、0–9、F1–F10** 中的一個按鍵。Ctrl+Alt+F10 保留給輔助標記。使用 AltGr 鍵盤配置時，請使用左 Alt 或 Ctrl+Shift。
-2. 標籤會顯示於清單中，可以留空，請勿將密碼寫在標籤中。於遮蔽輸入欄位輸入測試內容，例如 `Demo42!`，再選擇**儲存**。預設內容僅接受 1～128 個可列印的 ASCII 字元，包括英文字母、數字、空格與標點符號。換行、中文、表情符號及重複的按鍵組合都會被拒絕。
-3. 開啟**投放螢幕**或**實體鍵盤模式**，先選取手機上的一般輸入欄位。按下快速鍵，放開所有按鍵後稍候片刻，其間不要移動滑鼠。確認測試內容正確且僅輸入一次後，再考慮儲存自己的 PIN 碼或密碼。**OTG 僅輸入**模式不支援預設內容。
-4. 選擇**編輯**可變更快速鍵或替換文字。編輯時將預設內容欄位留空，即可保留原值。**清除**只會刪除選取的項目。切回投放視窗後，v1.2 起的投放程式會重新讀取設定。若提示快速鍵已被其他程式占用，請改用另一組。
-
-純數字透過 Android 按鍵事件輸入，其他文字透過 Android 的文字輸入命令輸入。工具會檢查投放視窗是否在前景，等待按鍵放開，並再次確認唯一已授權的 USB 裝置及其連線識別碼。等候期間有新的輸入操作，可能取消本次輸入。程式不會傳送 Enter，也不會自動重試。部分手機在輸入 PIN 碼的最後一位時會自動提交。鎖定畫面、鍵盤配置或應用程式可能限制或改變模擬輸入，工具無法確認手機目前選取的欄位，也無法略過鎖定畫面或 USB 授權。
-
-### 隱私與升級
-
-首次安裝時沒有預設內容。Companion 將設定儲存在 `%LOCALAPPDATA%\ScrcpyCompanion`，並以 [〔↗ Windows 目前使用者 DPAPI〕](https://learn.microsoft.com/zh-tw/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) 加密。預設內容透過 ADB 標準輸入傳送，不會複製到剪貼簿或寫入 Windows 命令列。輸入時需要解密，手機上的軟體可能讀取到內容。**任何能控制目前已解鎖 Windows 工作階段的人，都能觸發快速鍵。** 請僅在自己信任的電腦及手機上使用，避免無人看管的遠端控制和敏感的付款情境。請勿分享設定資料夾、`.dpapi` 檔案或 ADB 金鑰。
-
-從 v1.1 升級時，請先關閉舊版主介面及投放視窗，再完整解壓縮新版 ZIP 檔。使用同一個 Windows 使用者帳戶，就能繼續使用 Ctrl+Shift+X 和 Ctrl+Shift+Z。第一次成功儲存或刪除時，才會將舊檔案移轉至新的加密格式。舊版無法讀取新格式。如需清除設定，請關閉投放視窗後執行 **Clear.cmd**。如需解除安裝，再刪除專用的執行環境及解壓縮後的資料夾。
-
-Ctrl+Alt+F10 可切換三個不會攔截滑鼠點擊的標記，預設適用於 1184 × 2400 的直向螢幕。位置請參閱 `Markers.ps1`。本專案是獨立的啟動工具，與 Genymobile 無隸屬關係。程式使用 Windows PowerShell 5.1 和 DirectSound。執行 `powershell.exe -NoProfile -STA -File .\Companion.ps1 -Mode Test` 和 `powershell.exe -NoProfile -STA -File .\Dashboard.ps1 -SelfTest` 可使用模擬資料進行隔離測試，過程不會對手機進行輸入。
