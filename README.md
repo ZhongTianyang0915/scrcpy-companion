@@ -8,7 +8,7 @@ If your Android screen still lights up but taps no longer register, use your Win
 
 ## Setup
 
-On Windows x64, download the full v1.3.0 release ZIP from the link above and extract it. Double-click **QuietStart.exe**, the included .NET Framework GUI launcher, to open the dashboard through your local Windows PowerShell 5.1 with no console during normal use. **Start.cmd** also works and may briefly show a console window. If you are using a source checkout without the executable, you can run **Start.cmd** or build the launcher with **Build-Launcher.cmd**.
+On Windows x64, download the full v1.3.1 release ZIP from the link above and extract it. Double-click **QuietStart.exe**, the included .NET Framework GUI launcher, to open the dashboard through your local Windows PowerShell 5.1 with no console during normal use. **Start.cmd** also works and may briefly show a console window. If you are using a source checkout without the executable, you can run **Start.cmd** or build the launcher with **Build-Launcher.cmd**.
 
 The language selector at the top of the dashboard offers **English**, **简体中文** and **繁體中文** (Traditional Chinese). The initial selection follows your Windows display language. Your choice is remembered for your Windows user account and applied to the dashboard immediately. Relaunch any running mirror to apply the new language to it.
 
@@ -23,6 +23,16 @@ The dashboard offers **Refresh**, **Mirror**, **Keyboard**, **OTG**, **Check**, 
 | OTG.cmd | USB keyboard and mouse control without mirroring, subject to device and driver support. |
 | Configure.cmd | Open the same shortcut editor as **Shortcuts** in the dashboard. |
 | Clear.cmd | Ask for confirmation, then erase this user's Companion presets, including legacy X/Z. |
+
+## Connecting and recovering a mirror
+
+The dashboard checks USB in the background. The initial ADB query in the dashboard, Mirror and Keyboard can take up to 15 seconds per attempt. A timeout or a daemon startup error gets one retry. Authorization and multiple-device checks still apply. Companion never retries a shortcut or a text entry.
+
+If you close a mirror and its process hangs, Companion checks the window and both IPv4 and IPv6 connections. It requests a normal close before ending a persistently hidden, unresponsive and disconnected client. A new Mirror or Keyboard launch can also recover that client from an earlier session of the same launcher. If the window was destroyed, only its original launcher can retire the process after observing the window and confirming it stays disconnected.
+
+Visible and minimized windows are protected. If a live mirror is already open, return to it or close it before changing modes. If ownership or connection status is unclear, Companion leaves the process alone. It does not stop the ADB server.
+
+For offline regression tests, run `powershell.exe -NoProfile -STA -File .\tests\Test-Dashboard.ps1` and `powershell.exe -NoProfile -STA -File .\tests\Test-Recovery.ps1`. These tests use temporary simulated devices and hidden test windows. Add `-Quick` to skip the long timeout cases.
 
 ## Preset shortcuts
 
@@ -53,7 +63,7 @@ Ctrl+Alt+F10 toggles three click-through markers calibrated for a portrait 1184 
 
 ### 安装与使用
 
-在 Windows x64 上 [〔↓ 下载完整的 v1.3.0 发布 ZIP〕](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest) 并解压，双击 **QuietStart.exe** 打开图形面板。这是随发布包附带的 .NET Framework 图形启动器，通过本机的 Windows PowerShell 5.1 启动，正常使用时不会显示控制台窗口。也可以双击 **Start.cmd**，可能会短暂显示控制台窗口。如果你使用的是不含该可执行文件的源代码副本，可以直接运行 **Start.cmd**，也可运行 **Build-Launcher.cmd** 来构建启动器。
+在 Windows x64 上 [〔↓ 下载完整的 v1.3.1 发布 ZIP〕](https://github.com/ZhongTianyang0915/scrcpy-companion/releases/latest) 并解压，双击 **QuietStart.exe** 打开图形面板。这是随发布包附带的 .NET Framework 图形启动器，通过本机的 Windows PowerShell 5.1 启动，正常使用时不会显示控制台窗口。也可以双击 **Start.cmd**，可能会短暂显示控制台窗口。如果你使用的是不含该可执行文件的源代码副本，可以直接运行 **Start.cmd**，也可运行 **Build-Launcher.cmd** 来构建启动器。
 
 面板顶部可以切换 **English**、**简体中文** 和 **繁體中文**。首次使用时自动沿用 Windows 显示语言，之后记住当前 Windows 用户的选择。切换后面板立即更新，正在运行的投屏需要重新启动才会应用新语言。
 
@@ -68,6 +78,16 @@ Ctrl+Alt+F10 toggles three click-through markers calibrated for a portrait 1184 
 | OTG.cmd | 仅通过 USB 模拟键鼠，不投屏，需设备和驱动支持。 |
 | Configure.cmd | 打开与面板“快捷键”按钮相同的设置窗口。 |
 | Clear.cmd | 确认后清空当前用户的所有 Companion 预设，包含旧版 X、Z。 |
+
+### 连接与投屏恢复
+
+面板会在后台检测 USB。面板、投屏和实体键盘模式首次查询 ADB 时，每次最多等待 15 秒。超时或 ADB 服务启动失败时自动重试一次。未授权和多设备仍会单独提示。快捷键和文字输入不会自动重试。
+
+如果关闭投屏后进程卡住，Companion 会复核窗口及 IPv4、IPv6 连接。只有窗口持续隐藏、无响应且已断开连接，正常关闭请求也未生效时，才会结束该投屏进程。再次启动投屏或实体键盘模式时，也能尝试清理由同一启动器启动的旧投屏。如果窗口已经销毁，只有曾经检测到该窗口的原启动器才能在确认持续断连后清理进程。
+
+可见窗口和最小化窗口受到保护。若已有正常投屏，请切回该窗口，或先关闭它再切换模式。无法确认进程归属或连接状态时会保留进程。程序不会停止 ADB 服务。
+
+运行 `powershell.exe -NoProfile -STA -File .\tests\Test-Dashboard.ps1` 和 `powershell.exe -NoProfile -STA -File .\tests\Test-Recovery.ps1` 可用临时模拟设备和隐藏测试窗口进行离线验证。加上 `-Quick` 可跳过耗时较长的超时用例。
 
 ### 设置预设快捷键
 

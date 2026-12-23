@@ -4,52 +4,94 @@ $homeDir=$PSScriptRoot
 $bin=Join-Path $env:LOCALAPPDATA 'ScrcpyCompanion\scrcpy-win64-v5.0.1'
 $adb=Join-Path $bin 'adb.exe'
 $exe=Join-Path $bin 'scrcpy.exe'
-function Get-Connection([string[]]$lines,[bool]$usb){
-    $devices=@($lines | Where-Object {$_ -match '^\S+\s+(?:device|unauthorized|offline|recovery|sideload|bootloader|no permissions)\b'})
-    if($devices.Count -gt 1){return 'Multiple'}
-    if(!$devices.Count){if($usb){return 'NoAdb'};return 'NoDevice'}
-    $status=($devices[0] -split '\s+')[1]
-    if($status -eq 'unauthorized'){return 'Authorize'}
-    if($status -eq 'offline'){return 'Offline'}
-    if($status -ne 'device'){return 'Mode'}
-    if($devices[0] -match '^emulator-|^\S*:\d+\s'){return 'NoUsb'}
-    return 'Ready'
+$connectionProbe={
+    param([string]$adb,[string]$exe,[Threading.CancellationToken]$cancellation,[switch]$SelfTest)
+
+    function Get-Connection([string[]]$lines,[bool]$usb){
+        $devices=@($lines | Where-Object {$_ -match '^\S+\s+(?:device|unauthorized|offline|recovery|sideload|bootloader|no permissions)\b'})
+        if($devices.Count -gt 1){return 'Multiple'}
+        if(!$devices.Count){if($usb){return 'NoAdb'};return 'NoDevice'}
+        $status=($devices[0] -split '\s+')[1]
+        if($status -eq 'unauthorized'){return 'Authorize'}
+        if($status -eq 'offline'){return 'Offline'}
+        if($status -ne 'device'){return 'Mode'}
+        if($devices[0] -match '^emulator-|^\S*:\d+\s'){return 'NoUsb'}
+        return 'Ready'
+    }
+    function Invoke-AdbRead([string]$command,[int]$timeout){
+        $cancellation.ThrowIfCancellationRequested()
+        $psi=[Diagnostics.ProcessStartInfo]::new($adb,$command)
+        $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
+        $psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
+        $elapsed=[Diagnostics.Stopwatch]::StartNew()
+        $p=[Diagnostics.Process]::Start($psi)
+        try{
+            $stdout=$p.StandardOutput.ReadToEndAsync()
+            $stderr=$p.StandardError.ReadToEndAsync()
+            while($true){
+                $cancellation.ThrowIfCancellationRequested()
+                $remaining=$timeout-$elapsed.ElapsedMilliseconds
+                if($remaining -le 0){return @{Status='Timeout'}}
+                if($p.HasExited -and $stdout.IsCompleted -and $stderr.IsCompleted){break}
+                [void]$cancellation.WaitHandle.WaitOne([int][Math]::Min(50,$remaining))
+            }
+            if($p.ExitCode -eq 0){return @{Status='Success';Output=$stdout.Result.Trim()}}
+            $errorText=$stderr.Result
+            if($errorText -match "server didn't ACK|failed to start daemon|cannot connect to daemon"){
+                return @{Status='ServerStartupError'}
+            }
+            return @{Status='Error'}
+        }finally{
+            try{
+                if(!$p.HasExited){
+                    $p.Kill()
+                    [void]$p.WaitForExit(100)
+                }
+            }catch{}
+            $p.Dispose()
+        }
+    }
+    if($SelfTest){
+        foreach($case in @('A device|Ready','A offline|Offline','B unauthorized|Authorize','A device,B offline|Multiple','|NoDevice','A recovery|Mode','host:123 device|NoUsb')){
+            $raw,$want=$case.Split('|')
+            $got=Get-Connection ($raw.Split(',')) $false
+            if($got -ne $want){throw $case}
+            $got
+        }
+        if((Get-Connection @() $true) -ne 'NoAdb'){throw 'PnP'}
+    }else{
+        if(!(Test-Path -LiteralPath $adb) -or !(Test-Path -LiteralPath $exe)){return 'Missing'}
+        try{
+            $probe=Invoke-AdbRead 'devices' 15000
+            if($probe.Status -in 'Timeout','ServerStartupError'){$probe=Invoke-AdbRead 'devices' 15000}
+            if($probe.Status -eq 'Timeout'){return 'Timeout'}
+            if($probe.Status -ne 'Success'){return 'Error'}
+            $result=Get-Connection ($probe.Output -split '\r?\n') $false
+            if($result -eq 'Ready'){
+                try{$usb=Invoke-AdbRead '-d get-state' 5000}catch{return 'NoUsb'}
+                if($usb.Status -eq 'Timeout'){return 'Timeout'}
+                if($usb.Status -ne 'Success' -or $usb.Output -ne 'device'){return 'NoUsb'}
+            }
+            if($result -eq 'NoDevice'){
+                try{
+                    $cancellation.ThrowIfCancellationRequested()
+                    $pnp=Get-CimInstance Win32_PnPEntity -Filter "Present=True AND (PNPClass='WPD' OR Name LIKE '%Android%')" -OperationTimeoutSec 3 -ErrorAction Stop
+                    if($pnp|Where-Object {$_.PNPDeviceID -like 'USB\*' -or $_.PNPDeviceID -like '*USB#VID_*'}){return 'NoAdb'}
+                }catch{}
+            }
+            return $result
+        }catch{return 'Error'}
+    }
 }
 . "$homeDir\Locales.ps1"
 $codes=@('en','zh-CN','zh-TW')
-$ui=@{Code=Get-CompanionLanguage;State='NoDevice'}
+$ui=@{Code=Get-CompanionLanguage;State='Checking'}
 $ui.Words=Get-CompanionText $ui.Code
-function Invoke-AdbRead([string]$command){
-    $psi=[Diagnostics.ProcessStartInfo]::new($adb,$command)
-    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
-    $psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
-    $p=[Diagnostics.Process]::Start($psi)
-    try{
-        $stdout=$p.StandardOutput.ReadToEndAsync()
-        $stderr=$p.StandardError.ReadToEndAsync()
-        if(!$p.WaitForExit(5000)){$p.Kill();throw 'ADB timeout'}
-        if($p.ExitCode -ne 0 -or !$stdout.Wait(1500)){throw 'ADB command failed'}
-        $stdout.Result.Trim()
-    }finally{$p.Dispose()}
+if($Diagnose){
+    $result=& $connectionProbe $adb $exe ([Threading.CancellationToken]::None)
+    "$($ui.Words[$result]) - $($ui.Words[('Help'+$result)])"
+    return
 }
-function Get-Status {
-    if(!(Test-Path -LiteralPath $adb) -or !(Test-Path -LiteralPath $exe)){return 'Missing'}
-    try{
-        $raw=Invoke-AdbRead 'devices'
-        $result=Get-Connection ($raw -split '\r?\n') $false
-        if($result -eq 'Ready'){
-            try{if((Invoke-AdbRead '-d get-state') -ne 'device'){return 'NoUsb'}}catch{return 'NoUsb'}
-        }
-        if($result -eq 'NoDevice'){
-            try{
-                $pnp=Get-CimInstance Win32_PnPEntity -Filter "Present=True AND (PNPClass='WPD' OR Name LIKE '%Android%')" -OperationTimeoutSec 3 -ErrorAction Stop
-                if($pnp|Where-Object {$_.PNPDeviceID -like 'USB\*' -or $_.PNPDeviceID -like '*USB#VID_*'}){return 'NoAdb'}
-            }catch{}
-        }
-        return $result
-    }catch{return 'Error'}
-}
-if($Diagnose){$result=Get-Status;"$($ui.Words[$result]) - $($ui.Words[('Help'+$result)])";return}
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $form=New-Object Windows.Forms.Form
@@ -91,7 +133,8 @@ function Set-View($result){
     $shortcuts.Text=$t.Shortcuts
     $close.Text=$t.Close
     $mirror.Enabled=$keys.Enabled=$result -eq 'Ready'
-    $otg.Enabled=$result -notin 'Missing','Multiple'
+    $refresh.Enabled=$check.Enabled=$result -ne 'Checking'
+    $otg.Enabled=$result -notin 'Checking','Missing','Multiple'
 }
 function Set-UiLanguage([string]$code){
     $ui.Code=$code
@@ -110,17 +153,8 @@ $language.Add_SelectedIndexChanged({
     }
     Set-UiLanguage $choice
 })
-Set-View $ui.State
-function Refresh-Status{
-    $form.UseWaitCursor=$true
-    try{Set-View (Get-Status)}finally{$form.UseWaitCursor=$false}
-}
 function Start-Action($mode){
     if($mode -notin 'Check','Mirror','Keyboard','OTG'){return}
-    if($mode -in 'Keyboard','Mirror'){
-        $state=Get-Status;Set-View $state
-        if($state -ne 'Ready'){return}
-    }
     try {
         $launcher=Join-Path $homeDir 'QuietStart.exe'
         if(Test-Path -LiteralPath $launcher){
@@ -137,30 +171,72 @@ function Start-Action($mode){
         [void][Windows.Forms.MessageBox]::Show($form,$ui.Words.StartError,'scrcpy Companion')
     }
 }
-$refresh.Add_Click({Refresh-Status});$mirror.Add_Click({Start-Action 'Mirror'})
-$keys.Add_Click({Start-Action 'Keyboard'});$otg.Add_Click({Start-Action 'OTG'})
+$pending=@{Worker=$null;Async=$null;Cancellation=$null;Mode=$null}
+$probeTimer=[Windows.Forms.Timer]::new()
+$probeTimer.Interval=75
+function Clear-Probe{
+    if($pending.Worker){$pending.Worker.Dispose()}
+    if($pending.Cancellation){$pending.Cancellation.Dispose()}
+    $pending.Worker=$pending.Async=$pending.Cancellation=$pending.Mode=$null
+}
+function Refresh-Status([string]$mode){
+    if($pending.Worker){return}
+    Set-View 'Checking'
+    try{
+        $pending.Cancellation=[Threading.CancellationTokenSource]::new()
+        $pending.Worker=[PowerShell]::Create()
+        [void]$pending.Worker.AddScript($connectionProbe.ToString()).AddArgument($adb).AddArgument($exe).AddArgument($pending.Cancellation.Token)
+        $pending.Mode=$mode
+        $pending.Async=$pending.Worker.BeginInvoke()
+        $probeTimer.Start()
+    }catch{
+        Clear-Probe
+        Set-View 'Error'
+    }
+}
+$probeTimer.Add_Tick({
+    if(!$pending.Async -or !$pending.Async.IsCompleted){return}
+    $probeTimer.Stop()
+    $mode=$pending.Mode
+    $state='Error'
+    try{
+        $result=$pending.Worker.EndInvoke($pending.Async)
+        if($result.Count -eq 1){$state=[string]$result[0]}
+    }catch{}finally{Clear-Probe}
+    Set-View $state
+    if($state -eq 'Ready' -and $mode){Start-Action $mode}
+})
+Set-View $ui.State
+$refresh.Add_Click({Refresh-Status});$mirror.Add_Click({Refresh-Status 'Mirror'})
+$keys.Add_Click({Refresh-Status 'Keyboard'});$otg.Add_Click({Start-Action 'OTG'})
 $check.Add_Click({Start-Action 'Check'});$close.Add_Click({$form.Close()})
 $shortcuts.Add_Click({
     try { & "$homeDir\Companion.ps1" -Mode Configure -Language $ui.Code }
     catch { [void][Windows.Forms.MessageBox]::Show($form,$ui.Words.ConfigureError,'scrcpy Companion') }
 })
 $form.Add_Shown({Refresh-Status})
-if($SelfTest){
-    foreach($case in @('A device|Ready','A offline|Offline','B unauthorized|Authorize','A device,B offline|Multiple','|NoDevice','A recovery|Mode','host:123 device|NoUsb')){
-        $raw,$want=$case.Split('|')
-        $got=Get-Connection ($raw.Split(',')) $false
-        Set-View $got
-        if($got -ne $want -or $mirror.Enabled -ne ($got -eq 'Ready') -or !$info.Text -or !$shortcuts.Enabled){throw $case}
-    }
-    foreach($locale in $codes){
-        Set-UiLanguage $locale
-        foreach($stateCode in 'Ready','NoAdb','NoDevice','Missing','Multiple','Mode','NoUsb','Authorize','Offline','Error'){
+try{
+    if($SelfTest){
+        foreach($stateCode in (& $connectionProbe -SelfTest)){
             Set-View $stateCode
-            if(!$info.Text -or !$title.Text.Contains($ui.Words[$stateCode]) -or $mirror.Enabled -ne ($stateCode -eq 'Ready')){throw "Bad status $locale $stateCode"}
+            if($mirror.Enabled -ne ($stateCode -eq 'Ready') -or !$info.Text -or !$shortcuts.Enabled){throw "Bad status $stateCode"}
         }
-        if(!$language.AccessibleName -or !$shortcuts.Text -or !$hint.Text){throw "Incomplete UI $locale"}
-    }
-    if((Get-Connection @() $true) -ne 'NoAdb'){throw 'PnP'}
-    'PASS: USB, driver, authorization, offline, multiple, network, recovery and button states'
-}else{[void]$form.ShowDialog()}
-$form.Dispose()
+        foreach($locale in $codes){
+            Set-UiLanguage $locale
+            foreach($stateCode in 'Checking','Ready','NoAdb','NoDevice','Missing','Multiple','Mode','NoUsb','Authorize','Offline','Error','Timeout'){
+                Set-View $stateCode
+                if(!$info.Text -or !$title.Text.Contains($ui.Words[$stateCode]) -or $mirror.Enabled -ne ($stateCode -eq 'Ready')){throw "Bad status $locale $stateCode"}
+                if($refresh.Enabled -ne ($stateCode -ne 'Checking')){throw "Bad refresh button state $locale $stateCode"}
+            }
+            if(!$language.AccessibleName -or !$shortcuts.Text -or !$hint.Text){throw "Incomplete UI $locale"}
+        }
+        'PASS: USB, driver, authorization, offline, multiple, network, recovery and button states'
+    }else{[void]$form.ShowDialog()}
+}finally{
+    $probeTimer.Stop()
+    if($pending.Cancellation){$pending.Cancellation.Cancel()}
+    if($pending.Async){try{[void]$pending.Worker.EndInvoke($pending.Async)}catch{}}
+    Clear-Probe
+    $probeTimer.Dispose()
+    $form.Dispose()
+}

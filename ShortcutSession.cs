@@ -99,9 +99,22 @@ namespace Companion
         }
         public static string UsbSerial(string adb)
         {
-            string serial=Query(adb,"-d get-serialno");
+            // Only this initial, read-only probe can start the daemon. Never
+            // retry a shortcut, or extend the time it can wait after a keypress.
+            string serial;
+            try { serial=ProbeUsb(adb); }
+            catch (TimeoutException) { serial=ProbeUsb(adb,false); }
+            catch (RetryStartupException) { serial=ProbeUsb(adb,false); }
             if (!Regex.IsMatch(serial,@"\A[A-Za-z0-9_.-]+\z")) throw new InvalidOperationException(Strings.CheckUsb);
             return serial;
+        }
+        sealed class RetryStartupException : InvalidOperationException
+        {
+            public RetryStartupException() : base(Strings.AdbFailed) {}
+        }
+        static string ProbeUsb(string adb,bool allowRetry=true)
+        {
+            using (var p=Start(adb,"-d get-serialno",false)) return Read(p,15000,allowRetry);
         }
         public static string Identify(string adb,string serial)
         {
@@ -184,6 +197,9 @@ namespace Companion
         public void Run()
         {
             bool warned=false;
+            long nextRecovery=12000;
+            string expected=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(adb),"scrcpy.exe");
+            var recovery=new MirrorRecovery(mirror,expected);
             try
             {
                 while (!mirror.HasExited)
@@ -195,6 +211,13 @@ namespace Companion
                             if (active) Deactivate();
                             mirror.Refresh();
                             window=mirror.MainWindowHandle;
+                            recovery.Observe(window);
+                            // A closed SDL window can disappear while scrcpy
+                            // stays alive and holds the session mutex forever.
+                            if (window==IntPtr.Zero && clock.ElapsedMilliseconds>=nextRecovery) {
+                                nextRecovery=clock.ElapsedMilliseconds+3000;
+                                if (recovery.RecoverOwned()) break;
+                            }
                         }
                         if (!Focused()) { Thread.Sleep(55); continue; }
                         if (active && clock.ElapsedMilliseconds>=nextCheck)
@@ -226,13 +249,24 @@ namespace Companion
                 RedirectStandardOutput=true, RedirectStandardError=true
             });
         }
-        static string Read(Process process)
+        static string Read(Process process,int timeout=5000,bool startup=false)
         {
+            var deadline=Stopwatch.StartNew();
             var output=process.StandardOutput.ReadToEndAsync();
             var error=process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(5000)) { process.Kill(); throw new TimeoutException(Strings.AdbTimeout); }
-            if (process.ExitCode!=0 || !output.Wait(1000) || !error.Wait(1000))
+            if (!process.WaitForExit(timeout)) {
+                try { process.Kill(); } catch (InvalidOperationException) {}
+                if (!process.WaitForExit(500)) throw new InvalidOperationException(Strings.AdbFailed);
+                throw new TimeoutException(Strings.AdbTimeout);
+            }
+            if (!output.Wait((int)Math.Max(0,timeout-deadline.ElapsedMilliseconds)) ||
+                !error.Wait((int)Math.Max(0,timeout-deadline.ElapsedMilliseconds)))
+                throw new TimeoutException(Strings.AdbTimeout);
+            if (process.ExitCode!=0) {
+                if (startup && Regex.IsMatch(error.Result,@"(?i)(server didn't ACK|failed to start daemon|cannot connect to daemon|failed to connect to daemon|daemon startup failed)"))
+                    throw new RetryStartupException();
                 throw new InvalidOperationException(Strings.AdbFailed);
+            }
             return output.Result.Trim();
         }
         static string Query(string adb,string args)

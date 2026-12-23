@@ -5,7 +5,7 @@ $box=Join-Path ([IO.Path]::GetTempPath()) ('CompanionTest-'+[guid]::NewGuid().To
 try{
     $files=@("$root\ShortcutStore.cs","$root\ShortcutSession.cs","$PSScriptRoot\ShortcutTests.cs")
     if(!(Test-Path $files[0]) -or !(Test-Path $files[1])){throw 'Missing shortcut store and listener. No presets can be added.'}
-    $files+="$root\ShortcutEditor.cs"
+    $files+=@("$root\ShortcutEditor.cs","$root\MirrorRecovery.cs")
     $files+=@("$root\Strings.cs","$PSScriptRoot\EditorLanguages.cs")
     Add-Type -Path $files -ReferencedAssemblies System.Security,System.Core,System.Drawing,System.Windows.Forms
     Add-Type -TypeDefinition @'

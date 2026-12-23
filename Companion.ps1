@@ -14,13 +14,18 @@ $words=Get-CompanionText $Language
 trap {
     if(!$Quiet){throw $_}
     $detail=$_.Exception.Message
+    $timedOut=$_.Exception.GetBaseException() -is [TimeoutException]
     Add-Type -AssemblyName System.Windows.Forms
     $message=switch ($Mode) {
         'Check' {$words.CheckError}
         'OTG' {$words.OTGError}
         'Configure' {$words.ConfigureError}
         'Clear' {$words.ClearError}
-        default {if($detail -eq $words.MirrorActive){$words.MirrorActive}else{$words.MirrorError}}
+        default {
+            if($detail -eq $words.MirrorActive){$words.MirrorActive}
+            elseif($timedOut){$words.MirrorTimeout}
+            else{$words.MirrorError}
+        }
     }
     [void][Windows.Forms.MessageBox]::Show($message,'scrcpy Companion','OK','Warning')
     exit 1
@@ -41,7 +46,7 @@ if($Mode -eq 'Test'){
 
 function Initialize-Shortcuts {
     if(!('Companion.ShortcutSession' -as [type])){
-        $files=@("$PSScriptRoot\Strings.cs","$PSScriptRoot\ShortcutStore.cs","$PSScriptRoot\ShortcutSession.cs","$PSScriptRoot\ShortcutEditor.cs")
+        $files=@("$PSScriptRoot\Strings.cs","$PSScriptRoot\ShortcutStore.cs","$PSScriptRoot\ShortcutSession.cs","$PSScriptRoot\ShortcutEditor.cs","$PSScriptRoot\MirrorRecovery.cs")
         Add-Type -Path $files -ReferencedAssemblies System.Security,System.Core,System.Drawing,System.Windows.Forms
     }
     [Companion.Strings]::Language=$Language
@@ -90,10 +95,44 @@ if($Mode -in 'Check','OTG'){
     }
     return
 }
+function Get-PreviousMirror {
+    # A previous installation can still be running in memory. Require exactly
+    # one matching child of this launch script, including mode and session.
+    $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+    $candidates=@(Get-CimInstance Win32_Process -Filter "Name='scrcpy.exe' AND SessionId=$session" -OperationTimeoutSec 3 |
+        Where-Object {$_.ExecutablePath -eq $exe})
+    if($candidates.Count -ne 1){return}
+    $child=$candidates[0]
+    $parent=Get-CimInstance Win32_Process -Filter "ProcessId=$($child.ParentProcessId) AND SessionId=$session" -OperationTimeoutSec 3
+    if(!$parent -or $parent.ExecutablePath -ne "$PSHOME\powershell.exe" -or $parent.CreationDate -gt $child.CreationDate){return}
+    $file=[regex]::Escape((Join-Path $PSScriptRoot 'Companion.ps1'))
+    if($parent.CommandLine -notmatch ('\s-File\s+"?'+$file+'"?\s+-Mode\s+(Mirror|Keyboard)(?:\s+-Quiet)?\s*$')){return}
+    $kbd=if($Matches[1] -eq 'Keyboard'){'uhid'}else{'sdk'}
+    if($child.CommandLine -notmatch ('^"?'+[regex]::Escape($exe)+'"?\s+-d\s+--keyboard='+$kbd+'\s*$')){return}
+    $process=Get-Process -Id $child.ProcessId -ErrorAction Stop
+    if($process.Handle -ne [IntPtr]::Zero -and $process.Path -eq $exe -and
+       [Math]::Abs(($process.StartTime-$child.CreationDate).TotalMilliseconds) -lt 1){return $process}
+    $process.Dispose()
+}
+function Enter-MirrorSession([Threading.Mutex]$lock){
+    try{if($lock.WaitOne(0)){return $true}}catch [Threading.AbandonedMutexException]{return $true}
+    $old=$null
+    try{
+        $old=Get-PreviousMirror
+        if($old){
+            Initialize-Shortcuts
+            [void][Companion.MirrorRecovery]::TryRecover($old,$exe)
+        }
+    } catch {
+        # On an ambiguous or inaccessible window, never assume that it is safe
+        # to proceed. Only an acquired mutex permits a new launch.
+    } finally {if($old){$old.Dispose()}}
+    try{return $lock.WaitOne(1200)}catch [Threading.AbandonedMutexException]{return $true}
+}
 $keyboard=if($Mode -eq 'Keyboard'){'uhid'}else{'sdk'}
 $mutex=[Threading.Mutex]::new($false,'Local\ScrcpyCompanionSession')
-try{$owned=$mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$owned=$true}
-if(!$owned){throw $words.MirrorActive}
+$owned=Enter-MirrorSession $mutex
+if(!$owned){$mutex.Dispose();throw $words.MirrorActive}
 try{
     Initialize-Shortcuts
     $store=[Companion.ShortcutStore]::new($local)
@@ -106,8 +145,12 @@ try{
         Write-Host $words.MirrorHint
     }
     if(Test-Path "$PSScriptRoot\Markers.ps1"){
-        $markers=Start-CompanionChild "$PSHOME\powershell.exe" ('-NoProfile -STA -ExecutionPolicy Bypass -File "'+$PSScriptRoot+'\Markers.ps1" -MirrorId '+$mirror.Id) $PSScriptRoot
-        $markers.Dispose()
+        try{
+            $markers=Start-CompanionChild "$PSHOME\powershell.exe" ('-NoProfile -STA -ExecutionPolicy Bypass -File "'+$PSScriptRoot+'\Markers.ps1" -MirrorId '+$mirror.Id) $PSScriptRoot
+            $markers.Dispose()
+        }catch{
+            # Optional markers must not orphan a running mirror or release its lock.
+        }
     }
     $session=[Companion.ShortcutSession]::new($mirror,$adb,$serial,$transport,$store)
     $session.Quiet=$Quiet.IsPresent
